@@ -1,0 +1,64 @@
+# Data-quality contract for the warehouse.
+# severity: error -> fails the run (bad data never reaches dashboards)
+# severity: warn  -> logged + stored in meta.dq_results for follow-up
+checks:
+  - table: raw.customers
+    tests:
+      - {type: not_null, column: customer_id}
+      - {type: unique, column: customer_id}
+      - {type: accepted_values, column: segment, values: [SMB, Mid-Market, Enterprise], severity: warn}
+      - {type: not_null, column: email, severity: warn, max_failing_rows: 50,
+         description: "customers without a usable e-mail cannot receive invoices"}
+      - {type: row_count, min: 100}
+
+  - table: raw.orders
+    tests:
+      - {type: unique, column: order_id}
+      - {type: not_null, column: order_ts}
+      - {type: accepted_values, column: currency, values: [USD, EUR, GBP, INR]}
+
+  - table: raw.fx_rates
+    tests:
+      - {type: unique, columns: [rate_date, currency]}
+      - {type: range, column: rate_to_usd, min: 0.0001, max: 10}
+      - {type: freshness, column: rate_date, max_age_hours: 72,
+         description: "stale FX rates make every USD figure wrong"}
+
+  - table: marts.dim_customer
+    tests:
+      - {type: unique, column: customer_sk}
+      - {type: custom_sql, name: one_current_version_per_customer,
+         sql: "SELECT count(*) FROM (SELECT customer_id FROM marts.dim_customer WHERE is_current GROUP BY 1 HAVING count(*) <> 1)"}
+      - {type: expression, name: valid_range_ordered, expr: "valid_from < valid_to"}
+
+  - table: marts.fct_orders
+    tests:
+      - {type: unique, column: order_id}
+      - {type: not_null, column: rate_to_usd, description: "every order must have an FX rate"}
+      - {type: range, column: total_usd, min: 0}
+      - {type: relationships, column: customer_id, to: marts.dim_customer, field: customer_id,
+         severity: warn, description: "orders pointing at unknown customers (orphans)"}
+      - {type: expression, name: paid_not_more_than_total, expr: "paid_usd <= total_usd + 1", severity: warn}
+      - {type: freshness, column: order_ts, max_age_hours: 48, severity: warn}
+
+  - table: marts.fct_order_lines
+    tests:
+      - {type: unique, columns: [order_id, line_number]}
+      - {type: relationships, column: sku, to: marts.dim_product, field: sku}
+
+  - table: marts.mart_daily_revenue
+    tests:
+      - {type: row_count, min: 1}
+      - {type: range, column: net_revenue_usd, min: 0}
+      - type: custom_sql
+        name: revenue_reconciles_with_fct_orders
+        description: mart totals must reconcile with the order fact table
+        sql: >-
+          SELECT CASE WHEN abs((SELECT sum(net_revenue_usd) FROM marts.mart_daily_revenue)
+          - (SELECT sum(net_sales_usd) FROM marts.fct_orders WHERE is_revenue)) > 1 THEN 1 ELSE 0 END
+
+  - table: marts.mart_ar_aging
+    tests:
+      - {type: range, column: balance_usd, min: 0.01}
+      - {type: accepted_values, column: ageing_bucket,
+         values: ["0. Not yet due", "1. 1-30 days", "2. 31-60 days", "3. 61-90 days", "4. 90+ days"]}

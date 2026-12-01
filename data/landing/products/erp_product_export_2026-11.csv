@@ -1,0 +1,62 @@
+SKU,Product Name,Category ,Unit Price (USD),Unit Cost,Active,Last Modified
+SKU-0001,Software Item 001,Software Licenses,378.75,135.88,Y,08/09/2025
+SKU-0002,Software Item 002,Software Licenses,100.05,60.81,N,31/03/2025
+SKU-0003,Software Item 003,Software Licenses,323.88,116.96,Y,12/08/2025
+SKU-0004,Software Item 004,Software Licenses,103.12,57.82,N,23/07/2025
+SKU-0005,Software Item 005,Software Licenses,483.88,288.13,yes,14/08/2025
+SKU-0006,Software Item 006,Software Licenses,206.13,92.22,Y,13/06/2025
+SKU-0007,Software Item 007,Software Licenses,456.98,214.36,Y,09/08/2025
+SKU-0008,Software Item 008,Software Licenses,1046.53,489.58,Y,25/01/2026
+SKU-0009,Software Item 009,Software Licenses,66.76,43.17,N,28/09/2025
+SKU-0010,Software Item 010,Software Licenses,647.57,392.04,N,08/05/2025
+SKU-0011,Software Item 011,Software Licenses,1101.13,531.28,N,28/10/2025
+SKU-0012,Software Item 012,Software Licenses,695.39,393.93,Y,15/08/2026
+SKU-0013,Hardware Item 013,Hardware,155.07,58.05,Y,24/10/2025
+SKU-0014,Hardware Item 014,Hardware,2376.01,1542.89,Y,25/01/2026
+SKU-0015,Hardware Item 015,Hardware,208.27,119.23,Y,16/06/2025
+SKU-0016,Hardware Item 016,Hardware,286.06,121.1,Y,15/03/2025
+SKU-0017,Hardware Item 017,Hardware,651.1,266.88,Y,17/06/2025
+SKU-0018,Hardware Item 018,Hardware,392.74,174.57,N,13/08/2025
+SKU-0019,Hardware Item 019,Hardware,844.28,544.56,Y,23/08/2025
+SKU-0020,Hardware Item 020,Hardware,1353.82,855.3,yes,02/10/2025
+SKU-0021,Hardware Item 021,Hardware,100.47,67.27,N,19/11/2025
+SKU-0022,Hardware Item 022,Hardware,166.32,87.27,yes,27/05/2025
+SKU-0023,Hardware Item 023,Hardware,199.09,86.87,N,06/07/2026
+SKU-0024,Hardware Item 024,Hardware,197.63,109.61,N,13/02/2026
+SKU-0025,Support Item 025,Support Plans,220.11,153.87,Y,06/06/2026
+SKU-0026,Support Item 026,Support Plans,294.25,180.82,Y,06/06/2025
+SKU-0027,Support Item 027,Support Plans,395.47,248.05,yes,07/03/2025
+SKU-0028,Support Item 028,Support Plans,231.46,129.28,yes,26/06/2026
+SKU-0029,Support Item 029,Support Plans,172.44,93.74,Y,28/04/2025
+SKU-0030,Support Item 030,Support Plans,445.79,239.81,Y,15/12/2025
+SKU-0031,Support Item 031,Support Plans,126.64,63.59,yes,04/01/2025
+SKU-0032,Support Item 032,Support Plans,812.77,533.62,Y,28/05/2026
+SKU-0033,Support Item 033,Support Plans,532.18,280.83,Y,02/11/2025
+SKU-0034,Support Item 034,Support Plans,634.55,334.84,Y,06/06/2025
+SKU-0035,Support Item 035,Support Plans,225.98,91.87,N,01/01/2025
+SKU-0036,Support Item 036,Support Plans,371.35,193.48,Y,07/01/2026
+SKU-0037,Training Item 037,Training,1331.65,853.7,Y,03/09/2025
+SKU-0038,Training Item 038,Training,173.22,113.86,Y,29/03/2025
+SKU-0039,Training Item 039,Training,924.6,587.68,N,09/05/2025
+SKU-0040,Training Item 040,Training,206.37,106.56,N,19/06/2025
+SKU-0041,Training Item 041,Training,289.82,189.93,yes,05/08/2025
+SKU-0042,Training Item 042,Training,1508.54,926.76,Y,16/11/2025
+SKU-0043,Training Item 043,Training,404.27,236.53,Y,25/03/2026
+SKU-0044,Training Item 044,Training,1402.61,712.55,Y,19/08/2025
+SKU-0045,Training Item 045,Training,175.87,62.85,N,24/08/2025
+SKU-0046,Training Item 046,Training,647.33,228.19,Y,23/08/2025
+SKU-0047,Training Item 047,Training,177.35,64.02,Y,14/03/2025
+SKU-0048,Training Item 048,Training,538.22,240.84,yes,08/08/2025
+SKU-0049,Accessories Item 049,Accessories,36.38,21.94,N,14/08/2026
+SKU-0050,Accessories Item 050,Accessories,30.62,19.13,yes,14/07/2025
+SKU-0051,Accessories Item 051,Accessories,11.49,6.67,Y,10/03/2026
+SKU-0052,Accessories Item 052,Accessories,26.1,17.03,Y,11/04/2025
+SKU-0053,Accessories Item 053,Accessories,10.53,6.37,Y,12/09/2025
+SKU-0054,Accessories Item 054,Accessories,14.78,7.95,Y,09/03/2026
+SKU-0055,Accessories Item 055,Accessories,14.48,7.41,Y,30/03/2026
+SKU-0056,Accessories Item 056,Accessories,72.98,47.41,Y,21/02/2025
+SKU-0057,Accessories Item 057,Accessories,48.74,26.28,Y,06/04/2025
+SKU-0058,Accessories Item 058,Accessories,99.16,64.16,Y,21/02/2026
+SKU-0059,Accessories Item 059,Accessories,31.66,13.45,yes,02/03/2025
+SKU-0060,Accessories Item 060,Accessories,13.79,4.84,yes,29/09/2025
+SKU-0006,Software Item 006,Software Licenses,206.13,92.22,Y,13/06/2025

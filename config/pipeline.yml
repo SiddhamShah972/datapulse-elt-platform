@@ -1,0 +1,198 @@
+# =============================================================================
+# DataPulse pipeline configuration
+# -----------------------------------------------------------------------------
+# Every value can be overridden with environment variables: ${VAR:default}.
+# To onboard a new data source, add a block under `sources:`, no code needed.
+# =============================================================================
+project: datapulse
+environment: ${DP_ENV:dev}
+max_workers: ${DP_MAX_WORKERS:4}
+
+# Data lake: local folder for development, object storage in production.
+#   AWS S3 :  DP_LAKE_ROOT=s3://my-company-lake/datapulse
+#   MinIO  :  DP_LAKE_ROOT=s3://datapulse-lake  S3_ENDPOINT_URL=http://minio:9000
+#   GCS    :  DP_LAKE_ROOT=gs://my-company-lake/datapulse
+lake:
+  root: ${DP_LAKE_ROOT:./data/lake}
+  storage_options:
+    key: ${AWS_ACCESS_KEY_ID:}
+    secret: ${AWS_SECRET_ACCESS_KEY:}
+    endpoint_url: ${S3_ENDPOINT_URL:}
+
+warehouse:
+  path: ${DP_WAREHOUSE_PATH:./data/warehouse/datapulse.duckdb}
+
+models_dir: ./sql
+quality_file: ./config/quality.yml
+
+alerts:
+  slack_webhook_env: SLACK_WEBHOOK_URL   # leave unset to disable alerts
+
+# Shared defaults for the SaaS API (YAML anchors keep things DRY)
+x-saas-api: &saas_api
+  type: rest_api
+  base_url: ${SAAS_API_URL:http://localhost:8000}
+  auth: {type: bearer, token_env: SAAS_API_TOKEN, default: demo-token}
+  timeout: 30
+  max_retries: 6
+  backoff_seconds: 0.5
+  requests_per_second: 50
+
+sources:
+  # ---------------------------------------------------------------- CRM customers
+  - <<: *saas_api
+    name: crm_customers
+    endpoint: /v1/customers
+    target: raw.customers
+    primary_key: [customer_id]
+    pagination: {type: page, page_param: page, size_param: page_size, page_size: 200, data_field: data, has_more_field: has_more}
+    incremental: {param: updated_since, cursor_field: updated_at}
+    contract:
+      columns:
+        customer_id:         {type: string, required: true, transforms: [strip, upper]}
+        first_name:          {type: string, transforms: [strip, title]}
+        last_name:           {type: string, transforms: [strip, title]}
+        email:               {type: string, transforms: [email]}
+        phone:               {type: string, transforms: [phone]}
+        country:             {type: string, transforms: [country_code]}
+        city:                {type: string, transforms: [strip, title]}
+        segment:             {type: string, accepted_values: [SMB, Mid-Market, Enterprise]}
+        acquisition_channel: {type: string, transforms: [snake_case]}
+        signup_date:         {type: date}
+        created_at:          {type: timestamp}
+        updated_at:          {type: timestamp, required: true}
+      dedupe: {keys: [customer_id], order_by: updated_at}
+
+  # ----------------------------------------------------- orders (+ nested line items)
+  - <<: *saas_api
+    name: oms_orders
+    endpoint: /v1/orders
+    target: raw.orders
+    primary_key: [order_id]
+    pagination: {type: page, page_param: page, size_param: page_size, page_size: 500, data_field: data, has_more_field: has_more}
+    incremental: {param: updated_since, cursor_field: updated_at}
+    contract:
+      columns:
+        order_id:        {type: string, required: true, transforms: [strip, upper]}
+        customer_id:     {type: string, required: true, transforms: [strip, upper]}
+        order_ts:        {type: timestamp, required: true}
+        status:          {type: string, required: true, transforms: [lower],
+                          accepted_values: [pending, shipped, completed, cancelled, refunded]}
+        currency:        {type: string, required: true, transforms: [upper]}
+        subtotal:        {type: decimal}
+        discount_amount: {type: decimal}
+        shipping_amount: {type: decimal}
+        updated_at:      {type: timestamp, required: true}
+      dedupe: {keys: [order_id], order_by: updated_at}
+    children:
+      - field: items
+        target: raw.order_items
+        parent_keys: [order_id]
+        primary_key: [order_id, line_number]
+        contract:
+          columns:
+            order_id:    {type: string, required: true, transforms: [strip, upper]}
+            line_number: {type: int, required: true}
+            sku:         {type: string, required: true, transforms: [strip, upper]}
+            quantity:    {type: int, required: true}
+            unit_price:  {type: decimal, required: true}
+          rules:
+            - {expr: "quantity > 0", reason: "non-positive quantity"}
+            - {expr: "unit_price >= 0", reason: "negative unit price"}
+
+  # ------------------------------------------------- payments (cursor pagination)
+  - <<: *saas_api
+    name: billing_payments
+    endpoint: /v1/payments
+    target: raw.payments
+    primary_key: [payment_id]
+    pagination: {type: cursor, cursor_param: cursor, limit_param: limit, page_size: 500, data_field: data, next_cursor_field: next_cursor}
+    incremental: {param: updated_since, cursor_field: updated_at}
+    contract:
+      columns:
+        payment_id: {type: string, required: true}
+        order_id:   {type: string, required: true, transforms: [strip, upper]}
+        amount:     {type: decimal, required: true}
+        currency:   {type: string, transforms: [upper]}
+        method:     {type: string, transforms: [lower]}
+        status:     {type: string, required: true, accepted_values: [succeeded, failed, pending, refunded]}
+        paid_at:    {type: timestamp}
+        updated_at: {type: timestamp, required: true}
+      rules:
+        - {expr: "amount >= 0", reason: "negative payment amount"}
+      dedupe: {keys: [payment_id], order_by: updated_at}
+
+  # ----------------------------------------------------- daily FX rates (no paging)
+  # Swap for a real provider (e.g. ECB / Open Exchange Rates) by changing base_url,
+  # endpoint and data_field.
+  - <<: *saas_api
+    name: fx_rates
+    endpoint: /v1/fx-rates
+    target: raw.fx_rates
+    primary_key: [rate_date, currency]
+    data_field: rates
+    incremental: {param: start_date, cursor_field: rate_date}
+    contract:
+      rename: {date: rate_date}
+      columns:
+        rate_date:   {type: date, required: true}
+        currency:    {type: string, required: true, transforms: [upper]}
+        rate_to_usd: {type: float, required: true}
+      rules:
+        - {expr: "rate_to_usd > 0", reason: "non-positive FX rate"}
+      dedupe: {keys: [rate_date, currency]}
+
+  # --------------------------------------------- ERP product catalogue (CSV drop)
+  - name: erp_products
+    type: file
+    path: ./data/landing/products
+    pattern: "*.csv"
+    target: raw.products
+    primary_key: [sku]
+    contract:
+      rename: {unit_price_usd: list_price_usd}
+      columns:
+        sku:            {type: string, required: true, transforms: [strip, upper]}
+        product_name:   {type: string, transforms: [strip]}
+        category:       {type: string, transforms: [strip]}
+        list_price_usd: {type: decimal, required: true}
+        unit_cost:      {type: decimal}
+        active:         {type: bool}
+        last_modified:  {type: date, format: "%d/%m/%Y"}
+      dedupe: {keys: [sku], order_by: last_modified}
+
+  # ------------------------------------------- marketing spend (CSV from Excel)
+  - name: marketing_spend
+    type: file
+    path: ./data/landing/marketing_spend
+    pattern: "*.csv"
+    target: raw.marketing_spend
+    primary_key: [month, channel]
+    contract:
+      columns:
+        month:       {type: date, required: true, format: "%Y-%m"}
+        channel:     {type: string, required: true, transforms: [snake_case]}
+        spend_usd:   {type: decimal, required: true, transforms: [remove_thousands_separator]}
+        impressions: {type: int}
+        clicks:      {type: int}
+      dedupe: {keys: [month, channel]}
+
+# SCD Type-2 history (like dbt snapshots): track how customers change over time
+snapshots:
+  - name: customers_snapshot
+    source_table: raw.customers
+    unique_key: customer_id
+    updated_at: updated_at
+    columns: [first_name, last_name, email, country, city, acquisition_channel, signup_date]
+    check_cols: [segment, country, city, email]
+
+# Marts exported to the lake's gold layer (Parquet) for BI tools / other teams
+publish:
+  tables:
+    - marts.fct_orders
+    - marts.dim_customer
+    - marts.mart_daily_revenue
+    - marts.mart_customer_ltv
+    - marts.mart_ar_aging
+    - marts.mart_cohort_retention
+    - marts.mart_marketing_roi
