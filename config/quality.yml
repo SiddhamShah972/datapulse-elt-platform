@@ -30,6 +30,9 @@ checks:
       - {type: custom_sql, name: one_current_version_per_customer,
          sql: "SELECT count(*) FROM (SELECT customer_id FROM marts.dim_customer WHERE is_current GROUP BY 1 HAVING count(*) <> 1)"}
       - {type: expression, name: valid_range_ordered, expr: "valid_from < valid_to"}
+      - {type: expression, name: inferred_customers_within_budget, expr: "NOT is_inferred",
+         max_failing_rows: 25, severity: warn,
+         description: "orders whose customer is missing from the CRM; alert if this grows"}
 
   - table: marts.fct_orders
     tests:
@@ -37,7 +40,7 @@ checks:
       - {type: not_null, column: rate_to_usd, description: "every order must have an FX rate"}
       - {type: range, column: total_usd, min: 0}
       - {type: relationships, column: customer_id, to: marts.dim_customer, field: customer_id,
-         severity: warn, description: "orders pointing at unknown customers (orphans)"}
+         description: "every order resolves to a customer (real or inferred member)"}
       - {type: expression, name: paid_not_more_than_total, expr: "paid_usd <= total_usd + 1", severity: warn}
       - {type: freshness, column: order_ts, max_age_hours: 48, severity: warn}
 

@@ -80,7 +80,7 @@ flowchart LR
 | **Silver / Load** | Clean data is written as Parquet and **upserted** (MERGE by primary key) into the warehouse. Loads are idempotent, and **schema drift** (new upstream columns) is handled automatically with `ALTER TABLE ADD COLUMN`. |
 | **Snapshot** | Customer attributes are tracked as a **slowly changing dimension (Type 2)** with `valid_from` / `valid_to` / `is_current`, so you can see a customer's segment *at the time of each order*. |
 | **Transform** | A dbt-style SQL runner builds staging views and mart tables in dependency order (`{{ ref() }}`, `{{ source() }}`, `{{ var() }}`). |
-| **Quality gate** | 27 declarative checks (`not_null`, `unique`, `accepted_values`, `relationships`, `range`, `row_count`, `freshness`, `expression`, `custom_sql`, including a revenue reconciliation) run after every build. `error` checks fail the run; `warn` checks are logged and stored for trend analysis. |
+| **Quality gate** | 28 declarative checks (`not_null`, `unique`, `accepted_values`, `relationships`, `range`, `row_count`, `freshness`, `expression`, `custom_sql`, including a revenue reconciliation) run after every build. `error` checks fail the run; `warn` checks are logged and stored for trend analysis. |
 | **Publish** | Business-ready marts are exported to the lake's **gold** layer as Parquet for BI tools (Power BI, Tableau, Metabase, Superset), notebooks and other teams. |
 | **Observe** | Every run, task, row count, retry, watermark, quarantined row and DQ result is recorded in `meta.*`. Failures trigger an optional Slack alert. |
 
@@ -125,7 +125,7 @@ extract_load.oms_orders          SUCCESS  0.35s  extracted=524 new=496 updated=2
 extract_load.erp_products        SUCCESS  0.05s  extracted=0   (file already processed)
 snapshot                         SUCCESS  customers_snapshot: 54 new versions, 5 changed
 transform                        SUCCESS  17 models
-quality                          SUCCESS  26 passed, 1 warning, 0 failed
+quality                          SUCCESS  28 passed, 0 warnings, 0 failed
 publish                          SUCCESS  7 marts -> data/lake/gold
 
 Accounts receivable ageing (USD)
@@ -254,6 +254,9 @@ datapulse-elt-platform/
   are quarantined with a reason instead of crashing the run or silently disappearing.
 - **DuckDB as the warehouse.** Zero-ops, columnar and fast, and it reads and writes Parquet on S3
   natively. The SQL is ANSI-style and ports to Snowflake, BigQuery or Redshift with minimal dialect changes.
+- **No orphaned facts.** Orders referencing a customer the CRM hasn't delivered (or whose record
+  was quarantined) get an *inferred member* placeholder in `dim_customer`, so revenue is never
+  dropped from customer-level reports. A DQ budget alerts if the number of inferred customers grows.
 - **Quality as a gate, not a report.** Marts are only published after the checks pass, and
   `meta.dq_results` keeps the history for SLAs and trend dashboards.
 - **Few dependencies.** pandas, DuckDB, PyArrow, requests, fsspec. Nothing needs a cluster.
