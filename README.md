@@ -1,281 +1,256 @@
-# DataPulse: Config-Driven ELT Data Platform
+<div align="center">
+
+# ⚡ DataPulse
+
+### A config-driven ELT data platform that turns scattered company data into trusted business reports
 
 [![CI](https://github.com/SiddhamShah972/datapulse-elt-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/SiddhamShah972/datapulse-elt-platform/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+[![Live demo](https://img.shields.io/badge/live%20demo-online-2370cd)](https://siddhamshah972.github.io/datapulse-elt-platform/)
+![Python](https://img.shields.io/badge/python-3.10%20|%203.11%20|%203.12-blue)
 ![DuckDB](https://img.shields.io/badge/warehouse-DuckDB-yellow)
+![Tests](https://img.shields.io/badge/tests-35%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-green)
-[![Live demo](https://img.shields.io/badge/live%20demo-dashboard-2370cd)](https://siddhamshah972.github.io/datapulse-elt-platform/)
 
-### 🔗 [Live demo dashboard →](https://siddhamshah972.github.io/datapulse-elt-platform/)
+**[🔗 Live dashboard](https://siddhamshah972.github.io/datapulse-elt-platform/)** ·
+**[Quick start](#-quick-start)** ·
+**[Architecture](#-architecture)** ·
+**[Add a data source](#-plug-in-your-own-data-sources)**
 
-Every push (and a daily schedule) reruns the whole pipeline on GitHub Actions and republishes
-this dashboard: revenue, receivables ageing, cohort retention, RFM segments, marketing CAC/ROAS,
-plus the pipeline's own task log, watermarks, quarantine and data-quality results.
+<a href="https://siddhamshah972.github.io/datapulse-elt-platform/"><img src="docs/images/dashboard.png" alt="DataPulse live dashboard" width="860"></a>
 
-**DataPulse is a production-style data platform that pulls a company's scattered operational data
-(SaaS APIs, ERP exports, spreadsheets) into one trusted warehouse and turns it into the reports
-finance, sales and marketing ask for every day: revenue, receivables, customer lifetime value,
-retention and marketing ROI.**
-
-Most companies have the same problem: customers live in a CRM, orders in an order system,
-payments in a billing tool, products in an ERP and ad spend in a spreadsheet. Nobody can answer
-*"how much revenue did we make last month in USD, who owes us money, and which marketing channel
-actually pays back?"* without a day of copy-pasting. DataPulse automates that end to end,
-incrementally, with data-quality gates, full history and an audit trail.
-
-You add a new data source by writing YAML. No code changes are needed.
+</div>
 
 ---
 
-## What it does
+## 💡 The problem
+
+In almost every company, the data needed to run the business lives in different places:
+
+| System | Data | Format |
+|---|---|---|
+| CRM | Customers | REST API |
+| Order system | Orders + line items | REST API (nested JSON) |
+| Billing | Payments | REST API (cursor pagination) |
+| FX provider | Daily exchange rates | REST API |
+| ERP | Product catalogue | CSV export |
+| Marketing team | Ad spend per channel | Excel / CSV |
+
+Answering *"How much did we make last month in USD? Who owes us money? Which marketing channel pays back?"*
+usually means hours of copy-paste. **DataPulse automates the whole flow**: incrementally, with data-quality
+gates, full history and an audit trail. Onboarding a new source is a YAML change, not a code change.
+
+## 📊 What it delivers
+
+| Report | Answers | Used by |
+|---|---|---|
+| 💰 **Daily revenue** | Orders, net revenue, refunds, margin, AOV, new customers, by country, in USD | Finance, leadership |
+| 🧾 **AR ageing** | Who owes money and how overdue (not due / 1-30 / 31-60 / 61-90 / 90+ days) | Finance, collections |
+| 👥 **Customer LTV + RFM** | Lifetime value and segments: Champions, Loyal, At Risk, Hibernating… | CRM, sales |
+| 🔁 **Cohort retention** | Share of each monthly cohort that keeps buying | Product, growth |
+| 📣 **Marketing ROI** | Spend, new customers, CAC and 90-day ROAS per channel | Marketing |
+
+These are built from conformed `fct_orders`, `fct_order_lines`, `dim_customer` (SCD2), `dim_product` and `dim_date` tables.
+
+## 🏗 Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Sources
-        A1[CRM API<br/>customers]
-        A2[Order API<br/>orders + line items]
-        A3[Billing API<br/>payments]
-        A4[FX rates API]
-        F1[ERP CSV export<br/>products]
-        F2[Excel/CSV<br/>marketing spend]
+    subgraph S[Sources]
+        A[SaaS REST APIs]
+        F[CSV / Excel drops]
     end
-
-    subgraph Ingestion
-        X[REST extractor<br/>auth · pagination · retries<br/>rate limit · watermarks]
-        Y[File extractor<br/>CSV/JSON/Parquet/Excel<br/>SHA-256 manifest]
-    end
-
-    subgraph Lake["Data lake (local / S3 / GCS / MinIO)"]
-        B[(Bronze<br/>raw JSONL.gz)]
-        S[(Silver<br/>clean Parquet)]
+    subgraph L["Data lake · local / S3 / MinIO"]
+        B[(Bronze<br/>raw JSONL)]
+        SV[(Silver<br/>clean Parquet)]
         G[(Gold<br/>mart Parquet)]
     end
-
-    subgraph Warehouse["DuckDB warehouse"]
-        R[raw.*<br/>idempotent upserts]
-        SN[snapshots.*<br/>SCD Type 2]
-        ST[staging.*<br/>views]
-        M[marts.*<br/>facts · dims · KPIs]
-        Q[meta.*<br/>runs · watermarks ·<br/>quarantine · DQ results]
+    subgraph W[DuckDB warehouse]
+        R[raw · upserts]
+        SN[snapshots · SCD2]
+        M[staging → marts]
+        Q[meta · runs, watermarks,<br/>quarantine, DQ]
     end
-
-    A1 & A2 & A3 & A4 --> X
-    F1 & F2 --> Y
-    X & Y --> B
-    B --> C{Contract-driven<br/>cleaning}
-    C -->|valid| S --> R
+    A & F --> B --> C{Data contract<br/>cleaning}
+    C -->|valid| SV --> R --> SN --> M --> DQ{Quality gate}
     C -->|invalid| Q
-    R --> SN --> ST --> M
-    M --> DQ{Data quality<br/>gate}
-    DQ -->|pass| G
-    DQ -->|fail| AL[Slack alert +<br/>failed run]
+    DQ -->|pass| G --> D[Live dashboard]
+    DQ -->|fail| X[Failed run + Slack alert]
 ```
 
-| Stage | What happens |
-|---|---|
-| **Extract** | Sources are pulled **in parallel**. The REST extractor handles bearer/API-key/basic auth, `page`/`offset`/`cursor` pagination, exponential backoff with jitter that honours `Retry-After`, client-side rate limiting and **incremental loads** using stored high-water marks. Files are fingerprinted so re-delivered files are skipped. |
-| **Bronze** | Every payload is stored raw (gzip JSONL, partitioned by `ingest_date`) for replay and audit. |
-| **Clean** | A YAML **data contract** per source standardises column names, trims whitespace, maps null tokens (`N/A`, `-`, `null`…), normalises e-mails, phone numbers and country names (`"usa"`, `"United States"`, `"U.S."` → `US`), casts types, applies business rules (`quantity > 0`), flattens nested JSON arrays into child tables and de-duplicates on business keys (keeping the latest version). |
-| **Quarantine** | Rows that break the contract are **never silently dropped**. They go to `meta.quarantine` with the reason and the original record. |
-| **Silver / Load** | Clean data is written as Parquet and **upserted** (MERGE by primary key) into the warehouse. Loads are idempotent, and **schema drift** (new upstream columns) is handled automatically with `ALTER TABLE ADD COLUMN`. |
-| **Snapshot** | Customer attributes are tracked as a **slowly changing dimension (Type 2)** with `valid_from` / `valid_to` / `is_current`, so you can see a customer's segment *at the time of each order*. |
-| **Transform** | A dbt-style SQL runner builds staging views and mart tables in dependency order (`{{ ref() }}`, `{{ source() }}`, `{{ var() }}`). |
-| **Quality gate** | 28 declarative checks (`not_null`, `unique`, `accepted_values`, `relationships`, `range`, `row_count`, `freshness`, `expression`, `custom_sql`, including a revenue reconciliation) run after every build. `error` checks fail the run; `warn` checks are logged and stored for trend analysis. |
-| **Publish** | Business-ready marts are exported to the lake's **gold** layer as Parquet for BI tools (Power BI, Tableau, Metabase, Superset), notebooks and other teams. |
-| **Observe** | Every run, task, row count, retry, watermark, quarantined row and DQ result is recorded in `meta.*`. Failures trigger an optional Slack alert. |
+## ✨ Key features
 
-## Business outputs (the marts)
+<table>
+<tr><td width="50%" valign="top">
 
-| Mart | Question it answers | Typical user |
-|---|---|---|
-| `mart_daily_revenue` | Orders, net revenue, refunds, discounts, margin, AOV and new customers per day and country, all in USD | Finance, leadership |
-| `mart_ar_aging` | Who owes us money and how overdue it is (Not yet due / 1-30 / 31-60 / 61-90 / 90+ days) | Finance, collections |
-| `mart_customer_ltv` | Lifetime value, margin and **RFM segmentation** (Champions, Loyal, At Risk, Hibernating…) | CRM, retention, sales |
-| `mart_cohort_retention` | Monthly cohort retention curves | Product, growth |
-| `mart_marketing_roi` | Spend vs customers acquired, **CAC** and 90-day revenue (ROAS) by channel | Marketing |
-| `fct_orders`, `fct_order_lines` | Order and product-level facts with FX conversion, payment status and point-in-time customer segment | Analysts |
-| `dim_customer` (SCD2), `dim_product`, `dim_date` | Conformed dimensions | Everyone |
+**🔌 Ingestion**
+- Generic REST extractor: bearer / API-key / basic auth
+- `page`, `offset` and `cursor` pagination
+- Retries with exponential backoff, honours `Retry-After`
+- Client-side rate limiting
+- **Incremental loads** via stored watermarks
+- CSV / Excel / JSON / Parquet files with SHA-256 de-duplication
+- Parallel extraction
 
-## Quick start
+</td><td width="50%" valign="top">
+
+**🧹 Cleaning & quality**
+- YAML **data contracts**: types, transforms, rules
+- Normalises e-mails, phones, countries (`"usa"` → `US`), dates
+- Flattens nested JSON into child tables
+- De-duplication that keeps the latest version
+- **Quarantine** table: bad rows are kept with a reason, never dropped
+- 28 declarative **DQ checks** that gate publishing
+
+</td></tr>
+<tr><td valign="top">
+
+**🏛 Warehouse & modelling**
+- Idempotent MERGE upserts with **schema evolution**
+- **SCD Type 2** history (point-in-time segment per order)
+- Inferred members, so no fact is ever orphaned
+- dbt-style SQL runner: `ref()`, `source()`, `var()`
+- Dependency-ordered model DAG + `lineage` command
+
+</td><td valign="top">
+
+**🚀 Ops & delivery**
+- DAG executor with retries and skip-on-failure
+- Full audit trail in `meta.*` + Slack alerts
+- Apache Airflow DAG included
+- Docker Compose with MinIO (S3)
+- GitHub Actions CI + **auto-published live dashboard**
+
+</td></tr>
+</table>
+
+## 🚀 Quick start
 
 ```bash
 git clone https://github.com/SiddhamShah972/datapulse-elt-platform.git
 cd datapulse-elt-platform
-python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
-datapulse demo        # mock API + full load + incremental load + KPI report (~5 seconds)
+datapulse demo          # full load + incremental load + KPI report (~5 s)
 ```
 
-`datapulse demo` starts the bundled mock SaaS API, which deliberately sends dirty data and random
-`429` rate-limit errors. It then runs the pipeline twice:
+The demo starts a bundled **mock SaaS API** that sends deliberately messy data and random `429` rate-limit
+errors. It then runs the pipeline twice: a **full load** (as of 2026-10-31), then an **incremental load** one month
+later that picks up only new and changed records.
 
-1. **Initial full load** of the source systems as they looked on 2026-10-31.
-2. **Incremental load** one month later. Only new and changed records are pulled; pending orders
-   become completed, customers change segment (new SCD2 versions), and new payments arrive.
-
-<details>
-<summary>Sample output</summary>
-
-```
-extract_load.fx_rates            SUCCESS  0.22s  extracted=93  new=90  updated=3  quarantined=0
-extract_load.crm_customers       SUCCESS  0.29s  extracted=59  new=49  updated=8  quarantined=0
-extract_load.billing_payments    SUCCESS  0.29s  extracted=325 new=324 updated=1  quarantined=0
-extract_load.oms_orders          SUCCESS  0.35s  extracted=524 new=496 updated=25 quarantined=6
-extract_load.erp_products        SUCCESS  0.05s  extracted=0   (file already processed)
-snapshot                         SUCCESS  customers_snapshot: 54 new versions, 5 changed
+```text
+extract_load.oms_orders          SUCCESS  extracted=524 new=496 updated=25 quarantined=6
+extract_load.crm_customers       SUCCESS  extracted=59  new=49  updated=8  quarantined=0
+extract_load.erp_products        SUCCESS  extracted=0   (file already processed)
+snapshot                         SUCCESS  54 new versions, 5 changed (SCD2)
 transform                        SUCCESS  17 models
 quality                          SUCCESS  28 passed, 0 warnings, 0 failed
-publish                          SUCCESS  7 marts -> data/lake/gold
-
-Accounts receivable ageing (USD)
- ageing_bucket  open_invoices  outstanding_usd
-0. Not yet due            176         384198.0
-  1. 1-30 days             88         191785.0
- 2. 31-60 days             28          58799.0
- 3. 61-90 days             31          45374.0
-   4. 90+ days            250         413997.0
-
-Marketing efficiency (2026-11)
-    channel  spend_usd  new_customers  cac_usd  roas_90d
-paid_search    25181.0              8   3148.0      0.95
-     social    13894.0              9   1544.0      1.81
-    organic     6000.0             17    353.0      9.46
+publish                          SUCCESS  7 marts → data/lake/gold
 ```
+
+<details>
+<summary><b>All commands</b></summary>
+
+```bash
+datapulse run                                # all stages
+datapulse run --stages extract --sources oms_orders
+datapulse run --stages transform,quality     # rebuild + re-test only
+datapulse run --full-refresh                 # ignore watermarks / file manifest
+datapulse run --as-of 2026-11-30             # business date for ageing & freshness
+datapulse status                             # runs, watermarks, quarantine, DQ
+datapulse report                             # headline KPIs in the terminal
+datapulse lineage [--json]                   # model dependency graph
+datapulse dashboard --out site               # build the static dashboard
+datapulse mock-api --port 8000               # run the mock API alone
+```
+
+There are also `make` shortcuts: `make demo`, `make test`, `make lint`, `make docker-up`.
 </details>
 
-### Other commands
+### ☁️ Run on a local cloud stack
 
 ```bash
-datapulse run                                   # run all stages against configured sources
-datapulse run --stages extract --sources oms_orders
-datapulse run --stages transform,quality        # rebuild models + re-test only
-datapulse run --full-refresh                    # ignore watermarks / file manifest
-datapulse run --as-of 2026-11-30                # business date for ageing & freshness
-datapulse status                                # run history, watermarks, quarantine, DQ
-datapulse report                                # headline KPIs
-datapulse lineage [--json]                      # model dependency graph
-datapulse dashboard --out site                  # static HTML dashboard (what the live demo serves)
-datapulse mock-api --port 8000                  # serve the mock API on its own
+docker compose up --build     # MinIO (S3) + mock API + pipeline → s3://datapulse-lake
 ```
 
-Or use `make demo`, `make test`, `make lint`, `make docker-up`.
-
-### Run on a local "cloud" with Docker
-
-```bash
-docker compose up --build
-```
-
-This starts **MinIO** (S3-compatible object storage, console at http://localhost:9001), the mock
-API and a pipeline run that writes bronze/silver/gold to `s3://datapulse-lake`. Pointing the
-same code at AWS S3, GCS or Azure takes three environment variables:
+Pointing at real AWS S3, GCS or Azure takes only environment variables:
 
 ```bash
 DP_LAKE_ROOT=s3://my-company-lake/datapulse AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... datapulse run
 ```
 
-## Plug in your company's sources
+## 🔧 Plug in your own data sources
 
-Every source is a YAML block in [`config/pipeline.yml`](config/pipeline.yml). For example, to add
-a vendor API:
+Add a block to [`config/pipeline.yml`](config/pipeline.yml):
 
 ```yaml
-sources:
-  - name: helpdesk_tickets
-    type: rest_api
-    base_url: https://api.your-helpdesk.com
-    endpoint: /v2/tickets
-    auth: {type: bearer, token_env: HELPDESK_TOKEN}
-    pagination: {type: cursor, data_field: results, next_cursor_field: meta.next, page_size: 100}
-    incremental: {param: updated_after, cursor_field: updated_at}
-    requests_per_second: 5
-    target: raw.tickets
-    primary_key: [ticket_id]
-    contract:
-      columns:
-        ticket_id:  {type: string, required: true}
-        priority:   {type: string, transforms: [lower], accepted_values: [low, normal, high, urgent]}
-        requester:  {type: string, transforms: [email]}
-        created_at: {type: timestamp, required: true}
-        updated_at: {type: timestamp, required: true}
-      dedupe: {keys: [ticket_id], order_by: updated_at}
+- name: helpdesk_tickets
+  type: rest_api
+  base_url: https://api.your-helpdesk.com
+  endpoint: /v2/tickets
+  auth: {type: bearer, token_env: HELPDESK_TOKEN}
+  pagination: {type: cursor, data_field: results, next_cursor_field: meta.next}
+  incremental: {param: updated_after, cursor_field: updated_at}
+  target: raw.tickets
+  primary_key: [ticket_id]
+  contract:
+    columns:
+      ticket_id:  {type: string, required: true}
+      priority:   {type: string, transforms: [lower], accepted_values: [low, normal, high, urgent]}
+      updated_at: {type: timestamp, required: true}
+    dedupe: {keys: [ticket_id], order_by: updated_at}
 ```
 
-Then add a model in `sql/marts/` that uses `{{ source('raw', 'tickets') }}` and add checks to
-`config/quality.yml`. See [docs/onboarding-a-new-source.md](docs/onboarding-a-new-source.md) for
-every option.
+Then add a SQL model using `{{ source('raw', 'tickets') }}` and checks in [`config/quality.yml`](config/quality.yml).
+Every option is documented in **[docs/onboarding-a-new-source.md](docs/onboarding-a-new-source.md)**.
 
-## Orchestration and scheduling
-
-| Option | How |
-|---|---|
-| **Built-in** | `datapulse run`: a dependency-aware DAG executor with parallel extraction, per-task retries and skip-downstream-on-failure. Works from cron, a container or a CI job. |
-| **Apache Airflow** | [`orchestration/airflow/datapulse_dag.py`](orchestration/airflow/datapulse_dag.py): one Airflow task per source and stage, daily schedule, retries, `{{ ds }}` as the business date. |
-| **GitHub Pages** | [`.github/workflows/pages.yml`](.github/workflows/pages.yml) runs the pipeline on every push and daily, then publishes the [live dashboard](https://siddhamshah972.github.io/datapulse-elt-platform/). |
-| **GitHub Actions** | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs lint, tests on Python 3.10-3.12, the full end-to-end demo (uploading the gold marts as an artifact) and a Docker build. |
-
-## Project structure
+## 🗂 Project structure
 
 ```
-datapulse-elt-platform/
-├── config/
-│   ├── pipeline.yml          # sources, contracts, lake/warehouse, snapshots, publish
-│   └── quality.yml           # data-quality checks
+├── config/            pipeline.yml (sources, contracts, storage) · quality.yml (DQ checks)
 ├── datapulse/
-│   ├── ingestion/            # REST API extractor, landing-zone file extractor
-│   ├── storage/lake.py       # bronze/silver/gold on local disk or object storage (fsspec)
-│   ├── transform/
-│   │   ├── cleaning.py       # contract-driven cleaning, quarantine, flattening, dedupe
-│   │   └── sql_runner.py     # dbt-style model runner (ref/source/var, topo-sorted)
-│   ├── warehouse/            # DuckDB: upserts, schema evolution, SCD2, metadata
-│   ├── quality/checks.py     # declarative DQ engine
-│   ├── orchestration/        # DAG executor + pipeline wiring
-│   ├── dashboard.py          # static HTML dashboard generator (live demo)
-│   └── cli.py                # `datapulse` command
-├── sql/
-│   ├── staging/              # 7 staging views
-│   └── marts/                # 10 fact / dimension / KPI tables
-├── mock_api/                 # realistic messy SaaS API + data generator (FastAPI)
-├── data/landing/             # sample ERP + marketing CSV drops
-├── orchestration/airflow/    # Airflow DAG
-├── tests/                    # 35 unit + end-to-end tests
-├── Dockerfile, docker-compose.yml, Makefile, pyproject.toml
-└── .github/workflows/ci.yml
+│   ├── ingestion/     REST API + landing-zone file extractors
+│   ├── storage/       bronze / silver / gold lake (fsspec: local, S3, GCS)
+│   ├── transform/     contract-driven cleaning · dbt-style SQL runner
+│   ├── warehouse/     DuckDB upserts, schema evolution, SCD2, metadata
+│   ├── quality/       declarative data-quality engine
+│   ├── orchestration/ DAG executor + pipeline
+│   ├── dashboard.py   static dashboard generator
+│   └── cli.py         `datapulse` command
+├── sql/               7 staging views · 10 mart tables
+├── mock_api/          realistic messy SaaS API (FastAPI)
+├── orchestration/     Airflow DAG
+├── tests/             35 unit + end-to-end tests
+└── .github/workflows/ CI · live-demo deployment
 ```
 
-## Engineering decisions
+## 🧠 Engineering decisions
 
-- **ELT with a medallion lake.** Raw data is kept forever in bronze, so any bug in cleaning or
-  modelling can be fixed and replayed without hitting source APIs again.
-- **Idempotency everywhere.** Upserts by primary key, overlapping (`>=`) watermarks plus de-duplication,
-  and a file manifest mean re-running a day is always safe.
-- **Contracts at the edge.** Typing and validation happen once, before the warehouse, and bad rows
-  are quarantined with a reason instead of crashing the run or silently disappearing.
-- **DuckDB as the warehouse.** Zero-ops, columnar and fast, and it reads and writes Parquet on S3
-  natively. The SQL is ANSI-style and ports to Snowflake, BigQuery or Redshift with minimal dialect changes.
-- **No orphaned facts.** Orders referencing a customer the CRM hasn't delivered (or whose record
-  was quarantined) get an *inferred member* placeholder in `dim_customer`, so revenue is never
-  dropped from customer-level reports. A DQ budget alerts if the number of inferred customers grows.
-- **Quality as a gate, not a report.** Marts are only published after the checks pass, and
-  `meta.dq_results` keeps the history for SLAs and trend dashboards.
-- **Few dependencies.** pandas, DuckDB, PyArrow, requests, fsspec. Nothing needs a cluster.
+| Decision | Why |
+|---|---|
+| **ELT + medallion lake** | Raw data is kept in bronze, so fixes can be replayed without calling source APIs again |
+| **Idempotent everything** | Key-based upserts, overlapping watermarks + dedupe, file manifest: re-running a day is always safe |
+| **Contracts at the edge** | Validate once before the warehouse and quarantine bad rows instead of crashing or silently dropping them |
+| **Inferred members** | Orders whose customer is missing still count in customer reports; a DQ budget alerts if this grows |
+| **DuckDB** | Zero-ops columnar engine that reads S3 Parquet natively; ANSI-style SQL ports to Snowflake / BigQuery |
+| **Quality as a gate** | Marts are published only after checks pass; results are stored for trend analysis |
 
-## Tech stack
+## 🛠 Tech stack
 
-**Python** (pandas, PyArrow, requests, FastAPI) · **SQL** (DuckDB) · **Parquet** · **fsspec / S3 / MinIO** ·
-**Docker Compose** · **Apache Airflow** · **GitHub Actions** · **pytest** · **ruff**
+`Python` · `pandas` · `PyArrow` · `SQL` · `DuckDB` · `Parquet` · `FastAPI` · `fsspec / S3 / MinIO` ·
+`Docker` · `Apache Airflow` · `GitHub Actions` · `pytest` · `ruff`
 
-## Testing
+## ✅ Testing
 
 ```bash
-pytest                    # 35 tests: cleaning, API client, warehouse, SCD2, DQ, DAG, SQL runner, end-to-end
-pytest --cov=datapulse
+pytest --cov=datapulse     # 35 tests: cleaning, API client, warehouse, SCD2, DQ, DAG, SQL runner, end-to-end
 ```
 
-The end-to-end test runs a full load, an idempotent re-run and an incremental load against the
-mock API, then asserts on row counts, SCD2 history, quarantine, DQ results and gold Parquet output.
+CI runs lint, tests on Python 3.10-3.12, the full end-to-end demo and a Docker build on every push.
 
-## License
+---
 
-MIT
+<div align="center">
+
+**Built by [Siddham Shah](https://github.com/SiddhamShah972)** · MIT License · ⭐ Star the repo if you find it useful
+
+</div>
