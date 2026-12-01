@@ -57,3 +57,16 @@ def test_full_then_incremental_run(project, mock_api, monkeypatch):
     finally:
         wh.close()
     assert (project / "data" / "lake" / "gold" / "fct_orders" / "fct_orders.parquet").exists()
+
+
+def test_dashboard_builds_from_warehouse(project, mock_api, monkeypatch, tmp_path):
+    from datapulse.dashboard import build_dashboard
+
+    monkeypatch.setenv("SAAS_API_URL", mock_api.url)
+    write_landing_files(project / "data" / "landing")
+    cfg_path = project / "config" / "pipeline.yml"
+    t = datetime(2026, 11, 30, 23, 59, tzinfo=timezone.utc)
+    mock_api.set_as_of(t)
+    assert run(cfg_path, t)["status"] == "success"
+    html = build_dashboard(PipelineConfig.from_file(cfg_path).warehouse_path, tmp_path / "site").read_text()
+    assert "const D = {" in html and "__DATA__" not in html and '"monthly": [' in html

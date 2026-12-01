@@ -4,6 +4,13 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![DuckDB](https://img.shields.io/badge/warehouse-DuckDB-yellow)
 ![License](https://img.shields.io/badge/license-MIT-green)
+[![Live demo](https://img.shields.io/badge/live%20demo-dashboard-2370cd)](https://siddhamshah972.github.io/datapulse-elt-platform/)
+
+### 🔗 [Live demo dashboard →](https://siddhamshah972.github.io/datapulse-elt-platform/)
+
+Every push (and a daily schedule) reruns the whole pipeline on GitHub Actions and republishes
+this dashboard: revenue, receivables ageing, cohort retention, RFM segments, marketing CAC/ROAS,
+plus the pipeline's own task log, watermarks, quarantine and data-quality results.
 
 **DataPulse is a production-style data platform that pulls a company's scattered operational data
 (SaaS APIs, ERP exports, spreadsheets) into one trusted warehouse and turns it into the reports
@@ -148,6 +155,7 @@ datapulse run --as-of 2026-11-30                # business date for ageing & fre
 datapulse status                                # run history, watermarks, quarantine, DQ
 datapulse report                                # headline KPIs
 datapulse lineage [--json]                      # model dependency graph
+datapulse dashboard --out site                  # static HTML dashboard (what the live demo serves)
 datapulse mock-api --port 8000                  # serve the mock API on its own
 ```
 
@@ -204,6 +212,7 @@ every option.
 |---|---|
 | **Built-in** | `datapulse run`: a dependency-aware DAG executor with parallel extraction, per-task retries and skip-downstream-on-failure. Works from cron, a container or a CI job. |
 | **Apache Airflow** | [`orchestration/airflow/datapulse_dag.py`](orchestration/airflow/datapulse_dag.py): one Airflow task per source and stage, daily schedule, retries, `{{ ds }}` as the business date. |
+| **GitHub Pages** | [`.github/workflows/pages.yml`](.github/workflows/pages.yml) runs the pipeline on every push and daily, then publishes the [live dashboard](https://siddhamshah972.github.io/datapulse-elt-platform/). |
 | **GitHub Actions** | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs lint, tests on Python 3.10-3.12, the full end-to-end demo (uploading the gold marts as an artifact) and a Docker build. |
 
 ## Project structure
@@ -222,6 +231,7 @@ datapulse-elt-platform/
 │   ├── warehouse/            # DuckDB: upserts, schema evolution, SCD2, metadata
 │   ├── quality/checks.py     # declarative DQ engine
 │   ├── orchestration/        # DAG executor + pipeline wiring
+│   ├── dashboard.py          # static HTML dashboard generator (live demo)
 │   └── cli.py                # `datapulse` command
 ├── sql/
 │   ├── staging/              # 7 staging views
@@ -229,7 +239,7 @@ datapulse-elt-platform/
 ├── mock_api/                 # realistic messy SaaS API + data generator (FastAPI)
 ├── data/landing/             # sample ERP + marketing CSV drops
 ├── orchestration/airflow/    # Airflow DAG
-├── tests/                    # 34 unit + end-to-end tests
+├── tests/                    # 35 unit + end-to-end tests
 ├── Dockerfile, docker-compose.yml, Makefile, pyproject.toml
 └── .github/workflows/ci.yml
 ```
@@ -256,7 +266,7 @@ datapulse-elt-platform/
 ## Testing
 
 ```bash
-pytest                    # 34 tests: cleaning, API client, warehouse, SCD2, DQ, DAG, SQL runner, end-to-end
+pytest                    # 35 tests: cleaning, API client, warehouse, SCD2, DQ, DAG, SQL runner, end-to-end
 pytest --cov=datapulse
 ```
 

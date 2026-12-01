@@ -224,6 +224,15 @@ def cmd_lineage(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_dashboard(args: argparse.Namespace) -> int:
+    from datapulse.dashboard import build_dashboard
+
+    cfg = PipelineConfig.from_file(args.config)
+    path = build_dashboard(cfg.warehouse_path, args.out, args.repo_url)
+    print(f"dashboard written to {path}")
+    return 0
+
+
 def cmd_status(args: argparse.Namespace) -> int:
     from datapulse.warehouse.duckdb_warehouse import Warehouse
 
@@ -291,6 +300,11 @@ def build_parser() -> argparse.ArgumentParser:
     lin = sub.add_parser("lineage", help="print model lineage")
     lin.add_argument("--json", action="store_true")
     lin.set_defaults(func=cmd_lineage)
+
+    db = sub.add_parser("dashboard", help="build a static HTML dashboard from the marts")
+    db.add_argument("--out", default="site")
+    db.add_argument("--repo-url", default="https://github.com/SiddhamShah972/datapulse-elt-platform")
+    db.set_defaults(func=cmd_dashboard)
 
     st = sub.add_parser("status", help="show run history, watermarks, quarantine and DQ status")
     st.set_defaults(func=cmd_status)
